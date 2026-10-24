@@ -16,6 +16,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 import edge_tts
+from dotenv import load_dotenv
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import InstalledAppFlow
 from googleapiclient.discovery import build
@@ -23,9 +24,10 @@ from googleapiclient.http import MediaFileUpload
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT, WORK = ROOT / "output", ROOT / "work"
+load_dotenv(ROOT / ".env")
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload",
           "https://www.googleapis.com/auth/youtube.force-ssl"]
-MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
+MODEL = os.getenv("GEMINI_MODEL") or "gemini-3.8-flash"
 VOICE = os.getenv("TTS_VOICE", "en-US-AriaNeural")
 WIDTH, HEIGHT, FPS = 1280, 720, 24
 SCENE_COUNT = max(8, min(30, int(os.getenv("SCENE_COUNT", "18"))))
