@@ -273,3 +273,156 @@ if __name__ == "__main__":
     except Exception as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         raise SystemExit(1)
+
+import argparse
+import logging
+import os
+import sys
+from pathlib import Path
+
+from config import (
+    CHANNEL_NAME,
+    VIDEO_TOPIC,
+    TARGET_DURATION_MINUTES,
+    OUTPUT_DIR,
+)
+
+from script_generator import generate_script
+from voice_generator import generate_voice
+from video_maker import make_video
+from seo_generator import generate_seo
+
+
+def setup_logging():
+    """Save workflow logs to a file and display them in the terminal."""
+    log_dir = Path(OUTPUT_DIR) / "logs"
+    log_dir.mkdir(parents=True, exist_ok=True)
+
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s | %(levelname)s | %(message)s",
+        handlers=[
+            logging.StreamHandler(sys.stdout),
+            logging.FileHandler(
+                log_dir / "automation.log",
+                encoding="utf-8",
+            ),
+        ],
+    )
+
+
+def run_workflow(topic, duration, upload=False):
+    """Run the YouTube content workflow from start to finish."""
+    logger = logging.getLogger("healthy_hub")
+
+    logger.info("Starting %s automation", CHANNEL_NAME)
+    logger.info("Topic: %s", topic)
+    logger.info("Target duration: %s minutes", duration)
+
+    # Step 1: Generate script.
+    logger.info("Step 1/5: Generating script...")
+    script_path = generate_script(
+        topic=topic,
+        duration_minutes=duration,
+    )
+    logger.info("Script saved: %s", script_path)
+
+    # Step 2: Generate narration for that exact script.
+    logger.info("Step 2/5: Generating voice narration...")
+    audio_path = generate_voice(script_path=script_path)
+    logger.info("Narration saved: %s", audio_path)
+
+    # Step 3: Build the video using the same script.
+    logger.info("Step 3/5: Creating video...")
+    video_path = make_video(script_path=script_path)
+    logger.info("Video saved: %s", video_path)
+
+    # Step 4: Generate metadata for the same script.
+    logger.info("Step 4/5: Generating SEO metadata...")
+    seo_path = generate_seo(script_path=script_path)
+    logger.info("SEO data saved: %s", seo_path)
+
+    # Step 5: Upload only when explicitly requested.
+    if upload:
+        logger.info("Step 5/5: Uploading to YouTube...")
+        from youtube_uploader import upload_video
+
+        video_url = upload_video(video_path=video_path)
+        logger.info("Upload result: %s", video_url)
+    else:
+        logger.info(
+            "Step 5/5: Upload skipped. Review the video and metadata first."
+        )
+
+    logger.info("Workflow completed successfully.")
+
+    print("\n========== WORKFLOW COMPLETE ==========")
+    print(f"Script: {script_path}")
+    print(f"Audio:  {audio_path}")
+    print(f"Video:  {video_path}")
+    print(f"SEO:    {seo_path}")
+    print("=======================================")
+
+    return {
+        "script": script_path,
+        "audio": audio_path,
+        "video": video_path,
+        "seo": seo_path,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="Healthy Hub YouTube content automation"
+    )
+
+    parser.add_argument(
+        "--topic",
+        default=VIDEO_TOPIC,
+        help="Topic for the video",
+    )
+
+    parser.add_argument(
+        "--duration",
+        type=int,
+        default=TARGET_DURATION_MINUTES,
+        help="Target narration duration in minutes",
+    )
+
+    parser.add_argument(
+        "--upload",
+        action="store_true",
+        help="Request a YouTube upload after generating the video",
+    )
+
+    args = parser.parse_args()
+
+    if not args.topic.strip():
+        parser.error("The topic cannot be empty.")
+
+    if args.duration < 1 or args.duration > 60:
+        parser.error("Duration must be between 1 and 60 minutes.")
+
+    setup_logging()
+
+    try:
+        run_workflow(
+            topic=args.topic.strip(),
+            duration=args.duration,
+            upload=args.upload,
+        )
+    except KeyboardInterrupt:
+        logging.getLogger("healthy_hub").warning(
+            "Workflow interrupted by the user."
+        )
+        sys.exit(130)
+    except Exception:
+        logging.getLogger("healthy_hub").exception(
+            "Workflow failed. Check the error and logs before retrying."
+        )
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
+
