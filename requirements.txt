@@ -123,3 +123,11 @@ if __name__ == "__main__":
         print(f"\nYour script is saved at:\n{path}")
     except Exception as error:
         print(f"\nScript generation failed: {error}")
+
+openai
+moviepy>=2.0.0,<3.0.0
+Pillow
+google-api-python-client
+google-auth-oauthlib
+google-auth-httplib2
+
