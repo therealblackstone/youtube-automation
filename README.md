@@ -89,7 +89,7 @@ GitHub Actions cannot open the interactive OAuth browser, so use GitHub reposito
 Paste the complete JSON as each secret's value; do not put secrets in repository files, issues, or workflow YAML. Do not share screenshots showing secret values. The workflow forces YOUTUBE_PRIVACY_STATUS=private.
 
 Optional repository variable:
-- GEMINI_MODEL = gemini-2.5-flash
+- GEMINI_MODEL = gemini-3.8-flash
 
 Then open the **Actions** tab → **Daily private moral story** → **Run workflow**. Watch the logs. The schedule is 12:30 UTC / 18:00 India Standard Time daily. GitHub scheduled jobs can start late and may be disabled in inactive repositories. Private repositories have account-plan Actions-minute limits; this job may use significant minutes and storage.
 
