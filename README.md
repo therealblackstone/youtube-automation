@@ -99,6 +99,37 @@ If Google OAuth is still in Testing, the refresh token may expire. If a schedule
 
 Open a terminal in the repository folder, activate .venv, set GEMINI_API_KEY, and run python main.py run. You can use the same token for local uploads and GitHub Actions, but treat it like a password. For stricter security, use a separate OAuth client for the automation environment.
 
+## Optional — OmniRoute Tray (local OpenAI-compatible router)
+
+The repository includes omniroute_test.py to test the endpoint shown in your example. It does not replace the existing Gemini story-generation path yet; it is a standalone connection test.
+
+On a Mac that has Homebrew, install OmniRoute Tray using the command from its project instructions:
+
+    brew install --cask zoispag/tap/omniroute-tray
+
+This Homebrew cask command is for macOS only. It will not install OmniRoute Tray on Windows or on GitHub's hosted Ubuntu runner. For Windows, use a Windows-supported OmniRoute installation if the project provides one, or run the router on a Mac/Linux machine where it is supported.
+
+Start OmniRoute Tray and confirm its local OpenAI-compatible API is listening at http://localhost:3001/v1. Then set the unified key in your terminal; do not hardcode it into Python or commit it.
+
+PowerShell:
+
+    $env:OMNIROUTE_API_KEY="YOUR_UNIFIED_KEY"
+    $env:OMNIROUTE_BASE_URL="http://localhost:3001/v1"
+    $env:OMNIROUTE_MODEL="auto"
+    python -m pip install -r requirements.txt
+    python omniroute_test.py
+
+macOS/Linux shell:
+
+    export OMNIROUTE_API_KEY="YOUR_UNIFIED_KEY"
+    export OMNIROUTE_BASE_URL="http://localhost:3001/v1"
+    export OMNIROUTE_MODEL="auto"
+    python -m pip install -r requirements.txt
+    python omniroute_test.py
+
+The example defaults to model=auto and prints the x-routed-via response header if the router supplies it. You can set OMNIROUTE_MODEL to auto:fast, auto:smart, a profile, or a supported model ID.
+
+Important for GitHub Actions: localhost inside GitHub Actions means the temporary hosted runner, not your personal computer. A router running on your own machine cannot be reached by the scheduled workflow using this URL. Keep OmniRoute as a local smoke test unless you deliberately configure a secure, reachable remote endpoint. Do not expose a local router to the public internet or store a real unified key in repository code. The scheduled workflow continues to use the existing Gemini API integration.
 ## Troubleshooting
 
 - **Gemini 429 / quota:** wait for quota reset or check the current model and free-tier limits in Google AI Studio.
