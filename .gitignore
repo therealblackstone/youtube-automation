@@ -1,0 +1,11 @@
+.env
+client_secret.json
+client_secrets.json
+token.json
+youtube_token.json
+credentials.json
+output/
+work/
+__pycache__/
+*.py[cod]
+.DS_Store
