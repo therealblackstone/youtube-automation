@@ -1,7 +1,5 @@
 name: Healthy Hub daily video
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       topic:
