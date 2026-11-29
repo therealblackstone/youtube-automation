@@ -68,11 +68,11 @@ def make_script():
     topic=os.getenv("VIDEO_TOPIC","").strip() or random.choice(TOPICS)
     prompt=f"""Create an evidence-informed, general-audience Healthy Hub YouTube video about: {topic}.
 Return ONLY JSON with keys title, script, description, tags, sources.
-Script: 1650-2200 English words for about 15 minutes; engaging opening, clear explanation, practical food preparation and storage tips, balanced diet context, concise conclusion. Plain spoken English, no headings or timestamps.
+Script: 1900-2200 English words targeting about 15 minutes; engaging opening, clear explanation, practical food preparation and storage tips, balanced diet context, concise conclusion. Plain spoken English, no headings or timestamps.
 Be medically cautious: no diagnosis, treatment, cure or disease-prevention promises; no invented nutrient quantities or study results; explain individual needs vary.
 Use reputable sources only (WHO, NIH, USDA, NHS or universities); provide 3-6 relevant URLs you are confident exist. Description 2-4 sentences with general-information disclaimer. tags is an array of 8-15 short search tags. Title under 95 characters."""
     d=gemini(prompt); title=str(d.get("title","")).strip(); text=str(d.get("script","")).strip(); n=len(text.split())
-    if not title or not 1650<=n<=2200: raise RuntimeError(f"Script length is {n} words; expected 1650-2200. Retry workflow.")
+    if not title or not 1900<=n<=2200: raise RuntimeError(f"Script length is {n} words; expected 1900-2200 for an approximately 15-minute video. Retry workflow.")
     tags=d.get("tags",[]); sources=d.get("sources",[])
     if not isinstance(tags,list): tags=[]
     if not isinstance(sources,list): sources=[]
@@ -210,7 +210,9 @@ def render(d):
     final=OUT/"healthy_hub_video.mp4"
     subprocess.run(["ffmpeg","-y","-loglevel","error","-f","concat","-safe","0","-i",str(concat),"-i",str(audio),"-map","0:v:0","-map","1:a:0","-c:v","copy","-c:a","aac","-b:a","160k","-shortest","-movflags","+faststart",str(final)],check=True)
     if not final.exists() or final.stat().st_size<100000: raise RuntimeError("MP4 render failed.")
-    log.info("Rendered %.1f-minute video",total/60); return final
+    log.info("Rendered %.1f-minute video",total/60)
+    if total<12*60 or total>18*60: log.warning("Rendered duration is outside the 12-18 minute review range; check the narration before approval.")
+    return final
 
 def upload(path,d):
     api=service()
