@@ -73,7 +73,10 @@ Be medically cautious: no diagnosis, treatment, cure or disease-prevention promi
 Use reputable sources only (WHO, NIH, USDA, NHS or universities); provide 3-6 relevant URLs you are confident exist. Description 2-4 sentences with general-information disclaimer. tags is an array of 8-15 short search tags. Title under 95 characters."""
     d=gemini(prompt); title=str(d.get("title","")).strip(); text=str(d.get("script","")).strip(); n=len(text.split())
     if not title or not 1650<=n<=2200: raise RuntimeError(f"Script length is {n} words; expected 1650-2200. Retry workflow.")
-    result={"title":title[:95],"script":text,"description":str(d.get("description",""))[:4000],"tags":d.get("tags",[])[:15],"sources":d.get("sources",[])[:6],"topic":topic,"word_count":n,"created_at":datetime.now(timezone.utc).isoformat()}
+    tags=d.get("tags",[]); sources=d.get("sources",[])
+    if not isinstance(tags,list): tags=[]
+    if not isinstance(sources,list): sources=[]
+    result={"title":title[:95],"script":text,"description":str(d.get("description",""))[:4000],"tags":[str(x)[:30] for x in tags[:15]],"sources":[str(x)[:500] for x in sources[:6]],"topic":topic,"word_count":n,"created_at":datetime.now(timezone.utc).isoformat()}
     (OUT/"script.txt").write_text(text,encoding="utf-8")
     (OUT/"video.json").write_text(json.dumps(result,indent=2,ensure_ascii=False),encoding="utf-8")
     return result
