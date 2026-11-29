@@ -1,65 +1,83 @@
 # Healthy Hub — Automated YouTube Health Education
 
-Generates approximately 15-minute educational videos about fruits, vegetables and practical nutrition. Gemini writes the script, Edge TTS creates narration, Pillow creates illustrated scene cards, FFmpeg renders the video, and YouTube uploads it as **Private**.
+Healthy Hub automatically creates approximately 15-minute English-language educational videos about fruits, vegetables and practical nutrition. The workflow uses Gemini for scripts, Edge TTS for narration, Wikimedia Commons for reusable food imagery, Pillow and FFmpeg for video and thumbnail production, and the YouTube Data API for upload.
 
-Channel: https://www.youtube.com/@therealblackstone
+**Every upload is set to PRIVATE.** The workflow does not publish videos publicly.
 
-## Features
-- Rotating fruit and vegetable topics.
-- 1,650–2,200 word scripts (runtime varies with narration speed).
-- English narration, 20 illustrated motion scenes, SRT and WebVTT captions.
-- Private YouTube upload and best-effort caption-track upload.
-- Generated files and logs saved as GitHub Actions artifacts.
-- Daily schedule at 18:00 India Standard Time and manual workflow dispatch.
+## What the automation does
 
-Visuals are illustrated cards with slow zoom, not photorealistic footage or full character animation. The workflow never publishes videos publicly.
+1. Selects a fruit or vegetable topic (or accepts a topic entered during a manual run).
+2. Generates a 1,650–2,200-word script with cautious, general-audience nutrition language.
+3. Creates English narration and timed SRT/WebVTT captions.
+4. Searches Wikimedia Commons for relevant reusable food images, downloads suitable images and records available attribution/license information.
+5. Builds 20 image-led scenes with motion, plus a custom 1280×720 thumbnail.
+6. Renders an MP4 using FFmpeg.
+7. Uploads the video as PRIVATE, attempts to upload the English caption track and custom thumbnail, and saves all outputs as a GitHub Actions artifact.
 
-## Required GitHub secrets
-In Settings → Secrets and variables → Actions, add:
-1. GEMINI_API_KEY — Google AI Studio API key.
-2. YOUTUBE_CLIENT_SECRETS_JSON — complete Google OAuth Desktop client JSON.
-3. YOUTUBE_TOKEN_JSON — complete token.json created by oauth_setup.py.
+If Wikimedia Commons is unavailable or has no suitable image, the video renderer uses a simple fallback graphic. Thumbnail and caption upload are best-effort because YouTube may reject these features for some channels. Their files remain in the artifact.
 
-Optional Actions variable: GEMINI_MODEL (default gemini-2.5-flash). Never commit or share API keys or OAuth files.
+The script length targets roughly 15 minutes; actual runtime depends on narration speed. Review the rendered duration and content before changing visibility.
 
-## One-time YouTube authorization
-1. In Google Cloud Console, enable YouTube Data API v3.
-2. Configure Google Auth Platform / OAuth consent screen.
-3. Create an OAuth Client ID of type Desktop app and download it as client_secret.json beside oauth_setup.py.
-4. On a computer with Python 3.11+, install requirements and run python oauth_setup.py.
-5. Sign in to the Google account managing the intended channel.
-6. Run python main.py whoami and verify the channel.
-7. Add the complete client_secret.json and token.json contents as the two GitHub secrets above.
+## Required GitHub Actions secrets
 
-OAuth apps left in Testing may have refresh tokens expire after seven days for these scopes. Review Google's current publishing and verification requirements for unattended automation. If invalid_grant occurs, redo OAuth and update YOUTUBE_TOKEN_JSON.
+Open **Settings → Secrets and variables → Actions** and create:
 
-## Run using Android
-1. Open this repository on GitHub.
-2. Tap Actions.
-3. Select Healthy Hub daily video.
-4. Tap Run workflow, then Run workflow again.
-5. Open the run and monitor its job.
-6. Download the healthy-hub-output artifact when complete.
-7. Review the uploaded video in YouTube Studio. It remains Private.
+- `GEMINI_API_KEY` — API key from Google AI Studio.
+- `YOUTUBE_TOKEN_JSON` — the complete contents of a valid YouTube OAuth `token.json` with a refresh token and YouTube upload scope.
 
-## Local run
-Copy .env.example to .env, add GEMINI_API_KEY, install Python dependencies and FFmpeg, complete OAuth, then run python main.py whoami and python main.py run.
+Do not paste secrets into chat, commit them to the repository, or place them in ordinary GitHub variables.
 
-## Output
-- output/script.txt — narration script.
-- output/video.json — title, description, topic and source URLs.
-- output/healthy_hub_video.mp4 — rendered video.
-- output/captions.srt and output/captions.vtt — timed captions.
-- output/upload_result.json — uploaded video ID and URL.
-- output/automation.log — execution log.
+Optional repository variable:
 
-## Health-content review
-This is general food and nutrition education, not diagnosis or treatment. AI-generated facts and source URLs must be checked by a human before publication. Review YouTube policies before changing visibility.
+- `GEMINI_MODEL` — defaults to `gemini-2.5-flash`. Use a model enabled for your Google AI Studio project.
+
+## One-time YouTube OAuth setup
+
+1. Enable **YouTube Data API v3** in Google Cloud.
+2. Configure the Google OAuth consent screen.
+3. Create an OAuth Client ID of type **Desktop app**.
+4. Download the client JSON and save it beside `oauth_setup.py` as `client_secret.json`.
+5. On a computer with Python installed, install `requirements.txt` and run `python oauth_setup.py`.
+6. Sign in to the Google account that owns the intended YouTube channel.
+7. Add the complete generated `token.json` contents as the GitHub secret `YOUTUBE_TOKEN_JSON`.
+8. Keep `client_secret.json` and `token.json` private; neither belongs in Git.
+
+The one-time Desktop OAuth flow in `oauth_setup.py` requires a computer with a local browser callback. If the token secret has not yet been created, the GitHub workflow cannot authorize itself. Google OAuth apps left in Testing can issue refresh tokens that expire after seven days for these scopes; review the consent-screen publishing status and redo authorization if YouTube returns `invalid_grant`.
+
+## Run from an Android phone
+
+1. Open the repository on GitHub.
+2. Tap **Actions**.
+3. Select **Healthy Hub daily video**.
+4. Tap **Run workflow**.
+5. Optionally enter a topic; leave it blank for automatic topic selection.
+6. Tap **Run workflow** again.
+7. Open the run and inspect the job logs.
+8. When it completes, download the `healthy-hub-output` artifact.
+9. Review the video in YouTube Studio. It remains **Private**.
+
+The scheduled workflow runs daily at **18:00 India Standard Time**.
+
+## Output files
+
+- `output/script.txt` — generated narration script.
+- `output/video.json` — title, description, tags, source URLs and image credits.
+- `output/healthy_hub_video.mp4` — rendered video.
+- `output/thumbnail.jpg` — custom thumbnail.
+- `output/captions.srt` and `output/captions.vtt` — timed captions.
+- `output/upload_result.json` — YouTube video ID, URL and privacy state.
+- `output/automation.log` — execution log.
+
+## Health-content and copyright review
+
+This channel provides general food and nutrition education, not diagnosis or treatment. AI-generated facts and suggested source URLs are not guaranteed to be correct; a human must check claims and sources before publication. Wikimedia Commons image metadata is included for attribution, but review the source page and license requirements before reuse. Do not change a video's visibility until it has been reviewed.
 
 ## Troubleshooting
-- Gemini model not found: set GEMINI_MODEL to a model available to your API key.
-- Gemini 429: check AI Studio quota and retry.
-- Missing secret: verify all three required secrets.
-- OAuth invalid_grant: redo local OAuth and replace YOUTUBE_TOKEN_JSON.
-- Wrong channel: stop and verify with python main.py whoami.
-- Caption API failure: use captions.srt from the Actions artifact to add captions manually in YouTube Studio.
+
+- **Missing GEMINI_API_KEY:** add the secret in repository Actions settings.
+- **Missing YOUTUBE_TOKEN_JSON:** complete the one-time OAuth flow and add the token JSON secret.
+- **Gemini model error:** set `GEMINI_MODEL` to a model available to your API key.
+- **Gemini quota error:** check Google AI Studio quota and retry later.
+- **OAuth invalid_grant:** redo OAuth and replace `YOUTUBE_TOKEN_JSON`.
+- **Wrong YouTube channel:** verify the Google account used for OAuth before running the workflow.
+- **Thumbnail or caption upload warning:** download the artifact and add the saved thumbnail/captions manually in YouTube Studio.
