@@ -1,7 +1,7 @@
-import argparse, asyncio, json, logging, os, random, re, shutil, subprocess, sys, textwrap, urllib.parse, urllib.request, urllib.error
+import argparse, asyncio, html, io, json, logging, os, random, re, shutil, subprocess, sys, textwrap, urllib.parse, urllib.request, urllib.error
 from datetime import datetime, timezone
 from pathlib import Path
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageEnhance, ImageOps
 import edge_tts
 from dotenv import load_dotenv
 from google.auth.transport.requests import Request
@@ -85,21 +85,86 @@ def font(size,bold=False):
     p="/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
     return ImageFont.truetype(p,size) if Path(p).exists() else ImageFont.load_default()
 
-def scene(path,title,cue,i):
-    colors=[("#e7f3e8","#6f9f70","#f3c86b"),("#e5eff8","#6b94b7","#f2b27c"),("#f7eadb","#b77b56","#83ad83"),("#eee8f7","#8b7aa8","#e6bd65")]
-    sky,ground,accent=colors[i%4]; im=Image.new("RGB",(W,H),sky); d=ImageDraw.Draw(im)
-    d.ellipse((960,70,1090,200),fill=accent); d.ellipse((-150,400,700,900),fill=ground); d.ellipse((450,420,1450,950),fill=ground)
-    x,y=640,325
-    if i%4==0:
-        d.ellipse((x-150,y-130,x+150,y+150),fill="#e45c43",outline="#9f3e32",width=8); d.polygon([(x-20,y-130),(x+5,y-185),(x+75,y-145),(x+35,y-105)],fill="#477c4c")
-    elif i%4==1: d.rounded_rectangle((x-75,y-190,x+75,y+190),radius=70,fill="#f4a928",outline="#b87918",width=7)
-    elif i%4==2:
-        for off in (-85,0,85): d.ellipse((x-120+off,y-95,x+15+off,y+105),fill="#68a95d",outline="#3f7540",width=6)
-    else: d.ellipse((x-150,y-130,x+150,y+150),fill="#8c5b9d",outline="#56355f",width=8)
-    d.rounded_rectangle((45,H-185,W-45,H-28),radius=24,fill="#173344")
-    d.text((75,H-164),title[:55],font=font(28,True),fill="white")
-    d.text((75,H-108),textwrap.shorten(re.sub(r"\s+"," ",cue),width=105,placeholder="..."),font=font(21),fill="#e7edf0")
-    im.save(path,"JPEG",quality=90)
+def clean_meta(value):
+    return re.sub(r"<[^>]+>", "", html.unescape(str(value or ""))).strip()
+
+def commons_images(topic):
+    """Download reusable Wikimedia Commons food images and retain attribution."""
+    folder=WORK/"photos"; folder.mkdir(exist_ok=True)
+    words=re.sub(r"[^a-zA-Z ]"," ",topic.split(":")[0]).strip()
+    queries=[words+" food photography",words+" fresh food",words+" plant"]
+    found=[]; seen=set()
+    for query in queries:
+        params={"action":"query","generator":"search","gsrsearch":query+" filetype:bitmap","gsrnamespace":6,"gsrlimit":8,"prop":"imageinfo","iiprop":"url|extmetadata","iiurlwidth":1400,"format":"json"}
+        url="https://commons.wikimedia.org/w/api.php?"+urllib.parse.urlencode(params)
+        req=urllib.request.Request(url,headers={"User-Agent":"HealthyHubVideoBot/1.0 (educational video project)"})
+        try:
+            with urllib.request.urlopen(req,timeout=25) as response: data=json.loads(response.read().decode("utf-8"))
+        except Exception as e:
+            log.warning("Wikimedia image search failed for %s: %s",query,e); continue
+        pages=data.get("query",{}).get("pages",{})
+        for page in pages.values():
+            info=(page.get("imageinfo") or [{}])[0]; image_url=info.get("thumburl") or info.get("url","")
+            if not image_url or image_url in seen or not re.search(r"\.(jpg|jpeg|png|webp)(?:\?|$)",image_url,re.I): continue
+            seen.add(image_url)
+            try:
+                req=urllib.request.Request(image_url,headers={"User-Agent":"HealthyHubVideoBot/1.0"})
+                with urllib.request.urlopen(req,timeout=35) as response: raw=response.read()
+                im=Image.open(io.BytesIO(raw)).convert("RGB")
+                if im.width<500 or im.height<300: continue
+                im=ImageOps.fit(im,(W,H),method=Image.Resampling.LANCZOS)
+                path=folder/f"commons_{len(found):02d}.jpg"; im.save(path,"JPEG",quality=91)
+                meta=info.get("extmetadata",{})
+                artist=clean_meta(meta.get("Artist",{}).get("value","Unknown author"))
+                license_name=clean_meta(meta.get("LicenseShortName",{}).get("value","License details on source page"))
+                source=info.get("descriptionurl","")
+                credit=f"{page.get('title','Wikimedia Commons image')} — {artist} ({license_name}) — {source}"
+                found.append((path,credit))
+                if len(found)>=6: return found
+            except Exception as e: log.info("Skipping an unsuitable Commons image: %s",e)
+    return found
+
+def scene(path,title,cue,i,photos):
+    if photos:
+        photo=photos[i%len(photos)][0]
+        im=Image.open(photo).convert("RGB").resize((W,H))
+        im=ImageEnhance.Brightness(im).enhance(0.58)
+        im=ImageEnhance.Color(im).enhance(0.88)
+    else:
+        im=Image.new("RGB",(W,H),"#173344")
+        d=ImageDraw.Draw(im)
+        d.ellipse((820,70,1250,500),fill="#6f9f70")
+        d.ellipse((900,180,1170,450),fill="#e45c43")
+    overlay=Image.new("RGBA",(W,H),(0,0,0,0)); od=ImageDraw.Draw(overlay)
+    od.rectangle((0,0,W,155),fill=(12,35,43,180))
+    od.rounded_rectangle((48,H-225,W-48,H-42),radius=24,fill=(10,30,40,210))
+    im=Image.alpha_composite(im.convert("RGBA"),overlay)
+    d=ImageDraw.Draw(im)
+    d.text((78,48),"HEALTHY HUB  |  FOOD & NUTRITION",font=font(27,True),fill="white")
+    d.text((78,H-198),title[:58],font=font(34,True),fill="#f5d47b")
+    cue_lines=textwrap.wrap(re.sub(r"\s+"," ",cue),width=76)[:2]
+    for j,line in enumerate(cue_lines):
+        d.text((80,H-135+j*42),line,font=font(25),fill="white")
+    im.convert("RGB").save(path,"JPEG",quality=91)
+
+def make_thumbnail(title,photos):
+    if photos:
+        im=Image.open(photos[0][0]).convert("RGB").resize((W,H))
+        im=ImageEnhance.Brightness(im).enhance(0.52)
+    else:
+        im=Image.new("RGB",(W,H),"#183c37")
+    overlay=Image.new("RGBA",(W,H),(0,0,0,0)); d=ImageDraw.Draw(overlay)
+    d.rectangle((0,0,W,H),fill=(0,0,0,55))
+    d.rounded_rectangle((48,65,W-48,H-65),radius=28,fill=(8,29,38,175),outline=(255,255,255,100),width=2)
+    im=Image.alpha_composite(im.convert("RGBA"),overlay); d=ImageDraw.Draw(im)
+    d.text((92,112),"HEALTHY HUB",font=font(38,True),fill="#f4d477")
+    lines=textwrap.wrap(title,width=28)[:3]
+    y=235
+    for line in lines:
+        d.text((88,y),line,font=font(62,True),fill="white",stroke_width=2,stroke_fill="#173344")
+        y+=82
+    d.text((92,H-145),"PRACTICAL FOOD & NUTRITION EDUCATION",font=font(24,True),fill="#e7edf0")
+    im.convert("RGB").save(OUT/"thumbnail.jpg","JPEG",quality=93)
 
 def cues(text,n):
     ss=[x.strip() for x in re.split(r"(?<=[.!?])\s+",text) if x.strip()]
@@ -133,8 +198,11 @@ def render(d):
     asyncio.run(voice(d["script"],audio,srt,vtt))
     probe=subprocess.run(["ffprobe","-v","error","-show_entries","format=duration","-of","default=noprint_wrappers=1:nokey=1",str(audio)],capture_output=True,text=True,check=True)
     total=float(probe.stdout.strip()); parts=cues(d["script"],SCENES); per=total/len(parts); clips=[]
+    photos=commons_images(d["topic"]); d["image_credits"]=[credit for _,credit in photos]
+    make_thumbnail(d["title"],photos)
+    log.info("Found %d reusable food images for scenes.",len(photos))
     for i,c in enumerate(parts):
-        still=WORK/f"scene_{i:02d}.jpg"; clip=WORK/f"scene_{i:02d}.mp4"; scene(still,d["title"],c,i)
+        still=WORK/f"scene_{i:02d}.jpg"; clip=WORK/f"scene_{i:02d}.mp4"; scene(still,d["title"],c,i,photos)
         vf=f"zoompan=z='min(zoom+0.0004,1.07)':d=1:s={W}x{H}:fps={FPS},format=yuv420p"
         subprocess.run(["ffmpeg","-y","-loglevel","error","-loop","1","-framerate",str(FPS),"-i",str(still),"-t",f"{per:.3f}","-vf",vf,"-an","-c:v","libx264","-preset","ultrafast","-crf","25","-pix_fmt","yuv420p","-r",str(FPS),str(clip)],check=True)
         clips.append(clip); log.info("Rendered scene %d/%d",i+1,len(parts))
@@ -146,7 +214,7 @@ def render(d):
 
 def upload(path,d):
     api=service()
-    desc=d["description"]+"\n\nEducational sources:\n"+"\n".join(str(x) for x in d["sources"])+"\n\nSubscribe to Healthy Hub for practical food and nutrition education."
+    desc=d["description"]+"\n\nEducational sources (verify before relying on them):\n"+"\n".join(str(x) for x in d["sources"])+"\n\nImage credits and licenses:\n"+"\n".join(d.get("image_credits",[]))+"\n\nSubscribe to Healthy Hub for practical food and nutrition education."
     body={"snippet":{"title":d["title"],"description":desc,"tags":list(dict.fromkeys(d["tags"]+["Healthy Hub","nutrition","healthy food"]))[:20],"categoryId":"27","defaultLanguage":"en"},"status":{"privacyStatus":"private","selfDeclaredMadeForKids":False}}
     req=api.videos().insert(part="snippet,status",body=body,media_body=MediaFileUpload(str(path),mimetype="video/mp4",chunksize=8*1024*1024,resumable=True))
     response=None
@@ -159,6 +227,10 @@ def upload(path,d):
         api.captions().insert(part="snippet",body={"snippet":{"videoId":vid,"language":"en","name":"English","isDraft":False}},media_body=MediaFileUpload(str(OUT/"captions.srt"),mimetype="application/octet-stream",resumable=True)).execute()
         log.info("Caption track uploaded.")
     except Exception as e: log.warning("Caption API upload failed; captions.srt remains available: %s",e)
+    try:
+        api.thumbnails().set(videoId=vid,media_body=MediaFileUpload(str(OUT/"thumbnail.jpg"),mimetype="image/jpeg")).execute()
+        log.info("Custom thumbnail uploaded.")
+    except Exception as e: log.warning("Custom thumbnail upload was not accepted; thumbnail.jpg is saved in the artifact: %s",e)
     log.info("Uploaded PRIVATE: https://www.youtube.com/watch?v=%s",vid)
 
 def main():
