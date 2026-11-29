@@ -33,16 +33,44 @@ Optional repository variable:
 
 ## One-time YouTube OAuth setup
 
+### Option A — Desktop OAuth helper
+
 1. Enable **YouTube Data API v3** in Google Cloud.
-2. Configure the Google OAuth consent screen.
+2. Configure the Google OAuth consent screen and add your Google account as a test user if the app is in Testing.
 3. Create an OAuth Client ID of type **Desktop app**.
 4. Download the client JSON and save it beside `oauth_setup.py` as `client_secret.json`.
 5. On a computer with Python installed, install `requirements.txt` and run `python oauth_setup.py`.
 6. Sign in to the Google account that owns the intended YouTube channel.
 7. Add the complete generated `token.json` contents as the GitHub secret `YOUTUBE_TOKEN_JSON`.
-8. Keep `client_secret.json` and `token.json` private; neither belongs in Git.
 
-The one-time Desktop OAuth flow in `oauth_setup.py` requires a computer with a local browser callback. If the token secret has not yet been created, the GitHub workflow cannot authorize itself. Google OAuth apps left in Testing can issue refresh tokens that expire after seven days for these scopes; review the consent-screen publishing status and redo authorization if YouTube returns `invalid_grant`.
+### Option B — Android browser using Google OAuth Playground
+
+1. In Google Cloud, create an OAuth Client ID of type **Web application**.
+2. Add `https://developers.google.com/oauthplayground` as an authorized redirect URI.
+3. Open [Google OAuth Playground](https://developers.google.com/oauthplayground).
+4. Open its settings (gear icon), enable **Use your own OAuth credentials**, and enter that Web application's client ID and client secret.
+5. In Step 1, enter these scopes: `https://www.googleapis.com/auth/youtube.upload` and `https://www.googleapis.com/auth/youtube.force-ssl`.
+6. Authorize with the Google account that owns the intended YouTube channel, then exchange the authorization code for tokens in Step 2.
+7. Keep the returned access token and refresh token private. In GitHub, create the `YOUTUBE_TOKEN_JSON` secret with this JSON structure, substituting the values from your OAuth client and token response:
+
+   ```json
+   {
+     "token": "PASTE_ACCESS_TOKEN",
+     "refresh_token": "PASTE_REFRESH_TOKEN",
+     "token_uri": "https://oauth2.googleapis.com/token",
+     "client_id": "PASTE_OAUTH_CLIENT_ID",
+     "client_secret": "PASTE_OAUTH_CLIENT_SECRET",
+     "scopes": [
+       "https://www.googleapis.com/auth/youtube.upload",
+       "https://www.googleapis.com/auth/youtube.force-ssl"
+     ],
+     "expiry": "2000-01-01T00:00:00Z"
+   }
+   ```
+
+   The past expiry value forces the automation to refresh the access token using the refresh token. Do not put this JSON in the repository or share it in chat.
+
+The workflow cannot authorize itself: `YOUTUBE_TOKEN_JSON` must be created once before the first upload. Google OAuth apps left in Testing can issue refresh tokens that expire after seven days for these scopes; review the consent-screen publishing status and redo authorization if YouTube returns `invalid_grant`. Google may also require app verification for broader use.
 
 ## Run from an Android phone
 
